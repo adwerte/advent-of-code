@@ -6,4 +6,5 @@ mod day_5_rhythmic_factory;
 mod day_6_obscured_airfield;
 mod day_8_word_pass;
 mod day_9_peaceful_parlor;
+mod day_7_lava_flows;
 mod utils;

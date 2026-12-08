@@ -1,8 +1,7 @@
 #![cfg(test)]
 use crate::utils::get_input_string;
-use std::collections::HashSet;
-
 use regex::Regex;
+use std::collections::HashSet;
 
 #[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
 enum Command {

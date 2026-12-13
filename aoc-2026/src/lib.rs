@@ -5,4 +5,5 @@ mod day_4_perilous_pier;
 mod day_5_rhythmic_factory;
 mod day_6_obscured_airfield;
 mod day_8_word_pass;
+mod day_9_peaceful_parlor;
 mod utils;

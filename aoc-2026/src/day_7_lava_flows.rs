@@ -1,17 +1,18 @@
 #![cfg(test)]
 use crate::utils::get_input_string;
+use nalgebra::{DMatrix, DVector};
 use regex::Regex;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Command {
-    Absolute([isize; 2]),
-    Relative([isize; 2], String),
-    Center(String, String),
+    Absolute(String, [isize; 2]),
+    Relative(String, [isize; 2], String),
+    Center(String, String, String),
 }
 
 impl Command {
-    pub fn new(input: &str) -> (String, Self) {
+    pub fn new(input: &str) -> Self {
         let re = Regex::new(r"([A-Z]+) is at (\d+),(\d+)").unwrap();
         if let Some(groups) = re.captures(input) {
             let mut iterator = groups.iter();
@@ -19,7 +20,7 @@ impl Command {
             let id = iterator.next().unwrap().unwrap().as_str().to_owned();
             let x = iterator.next().unwrap().unwrap().as_str().parse().unwrap();
             let y = iterator.next().unwrap().unwrap().as_str().parse().unwrap();
-            return (id, Command::Absolute([x, y]));
+            return Command::Absolute(id, [x, y]);
         }
         let re = Regex::new(r"([A-Z]+) is ([\-\+]\d+),([\-\+]\d+) from ([A-Z]+)").unwrap();
         if let Some(groups) = re.captures(input) {
@@ -29,7 +30,7 @@ impl Command {
             let x = iterator.next().unwrap().unwrap().as_str().parse().unwrap();
             let y = iterator.next().unwrap().unwrap().as_str().parse().unwrap();
             let other_id = iterator.next().unwrap().unwrap().as_str().to_owned();
-            return (id, Command::Relative([x, y], other_id));
+            return Command::Relative(id, [x, y], other_id);
         }
         let re = Regex::new(r"([A-Z]+) is between ([A-Z]+) and ([A-Z]+)").unwrap();
         if let Some(groups) = re.captures(input) {
@@ -38,61 +39,121 @@ impl Command {
             let id = iterator.next().unwrap().unwrap().as_str().to_owned();
             let x = iterator.next().unwrap().unwrap().as_str().to_owned();
             let y = iterator.next().unwrap().unwrap().as_str().to_owned();
-            return (id, Command::Center(x, y));
+            return Command::Center(id, x, y);
         }
         unreachable!()
     }
-}
-
-fn find_location(
-    id: String,
-    map: &HashMap<String, Command>,
-    locations: &mut HashMap<String, [isize; 2]>,
-) -> [isize; 2] {
-    if let Some(location) = locations.get(&id) {
-        return *location;
+    #[allow(dead_code)]
+    fn key(&self) -> &str {
+        match self {
+            Command::Absolute(key, _) => key,
+            Command::Relative(key, _, _) => key,
+            Command::Center(key, _, _) => key,
+        }
     }
-    let Some(command) = map.get(&id) else {
-        println!("Could not find {:?}.", id);
-        panic!()
-    };
-    let location = match command {
-        Command::Absolute(location) => *location,
-        Command::Relative(relative, origin) => {
-            let origin = find_location(origin.to_owned(), map, locations);
-            origin
-                .iter()
-                .zip(relative)
-                .map(|(a, b)| a + b)
-                .collect::<Vec<isize>>()
-                .try_into()
-                .unwrap()
-        }
-        Command::Center(a, b) => {
-            let location_a = find_location(a.to_owned(), map, locations);
-            let location_b = find_location(b.to_owned(), map, locations);
-            location_a
-                .iter()
-                .zip(location_b)
-                .map(|(a, b)| (a + b) / 2)
-                .collect::<Vec<isize>>()
-                .try_into()
-                .unwrap()
-        }
-    };
-    locations.insert(id, location);
-
-    location
 }
 
 fn find_in_input(input: &str, target: &str) -> [isize; 2] {
     let splits = input.split('\n');
-    let mut information = HashMap::new();
+    let mut information = Vec::new();
     for split in splits {
-        let (id, command) = Command::new(split);
-        information.insert(id, command);
+        let command = Command::new(split);
+        information.push(command);
     }
-    find_location(target.to_owned(), &information, &mut HashMap::new())
+    let mut relevant = HashSet::new();
+    let mut relevant_commands = Vec::new();
+    let mut new = find_relevant(
+        &mut information,
+        &mut relevant,
+        &mut relevant_commands,
+        target,
+    );
+    while !new.is_empty() {
+        let mut next = HashSet::new();
+        for item in new {
+            next.extend(find_relevant(
+                &mut information,
+                &mut relevant,
+                &mut relevant_commands,
+                &item,
+            ));
+        }
+        new = next;
+    }
+    let relevant: Vec<String> = relevant.drain().collect();
+    let n_equations = relevant_commands.len();
+    let n_variables = relevant.len();
+    let mut matrix: DMatrix<f64> = DMatrix::zeros(n_equations, n_variables);
+    let mut b_x: DVector<f64> = DVector::zeros(n_equations);
+    let mut b_y: DVector<f64> = DVector::zeros(n_equations);
+    let string_to_index: HashMap<&String, usize> =
+        HashMap::from_iter(relevant.iter().enumerate().map(|(i, x)| (x, i)));
+    for (eq_index, equation) in relevant_commands.iter().enumerate() {
+        match equation {
+            Command::Absolute(key, [x, y]) => {
+                let key_index = *string_to_index.get(key).unwrap();
+                matrix[(eq_index, key_index)] = 1.0;
+                b_x[eq_index] = *x as f64;
+                b_y[eq_index] = *y as f64;
+            }
+            Command::Relative(key, [x, y], other) => {
+                let key_index = *string_to_index.get(key).unwrap();
+                let other_index = *string_to_index.get(other).unwrap();
+
+                matrix[(eq_index, key_index)] = 1.0;
+                matrix[(eq_index, other_index)] = -1.0;
+                b_x[eq_index] = *x as f64;
+                b_y[eq_index] = *y as f64;
+            }
+            Command::Center(key, a, b) => {
+                let key_index = *string_to_index.get(key).unwrap();
+                let a_index = *string_to_index.get(a).unwrap();
+                let b_index = *string_to_index.get(b).unwrap();
+
+                matrix[(eq_index, key_index)] = 1.0;
+                matrix[(eq_index, a_index)] = -0.5;
+                matrix[(eq_index, b_index)] = -0.5;
+            }
+        }
+    }
+    let pinv = &matrix.pseudo_inverse(0.00001).unwrap();
+    let x = pinv * b_x;
+    let y = pinv * b_y;
+    let solution_index = relevant.iter().position(|x| x == target).unwrap();
+    let coord_x = x[solution_index].round() as isize;
+    let coord_y = y[solution_index].round() as isize;
+    [coord_x, coord_y]
+}
+
+fn find_relevant(
+    information: &mut Vec<Command>,
+    found: &mut HashSet<String>,
+    commands: &mut Vec<Command>,
+    searching: &str,
+) -> HashSet<String> {
+    let mut new_locations = HashSet::new();
+    if !found.insert(searching.to_owned()) {
+        return new_locations;
+    }
+
+    let new_commands = information.extract_if(.., |command| match command {
+        Command::Absolute(key, _) if key == searching => true,
+        Command::Relative(key, _, other) if (key == searching || other == searching) => {
+            new_locations.insert(key.to_string());
+            new_locations.insert(other.to_string());
+            true
+        }
+        Command::Center(key, a, b) if (key == searching || a == searching || b == searching) => {
+            new_locations.insert(key.to_string());
+            new_locations.insert(a.to_string());
+            new_locations.insert(b.to_string());
+            true
+        }
+        _ => false,
+    });
+    commands.extend(new_commands);
+
+    new_locations
 }
 
 #[test]
@@ -119,6 +180,6 @@ fn task() {
     assert_eq!(y, 14391);
 
     let [x, y] = find_in_input(&input, "X");
-    assert_eq!(x, 0);
-    assert_eq!(y, 0);
+    assert_eq!(x, 14912);
+    assert_eq!(y, 13324);
 }

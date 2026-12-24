@@ -7,4 +7,5 @@ edition = "2024"
 nalgebra = "0.35.0"
 ndarray = "0.17.2"
 regex = "1.13.2"
+strum = { version = "0.28.0", features = ["derive"] }
 

@@ -2,8 +2,9 @@
 use crate::utils::get_input_string;
 use ndarray::Array2;
 use std::fmt::Debug;
+use strum::{EnumIter, IntoEnumIterator};
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, EnumIter)]
 enum Tile {
     Obstruction,
     Damaged,
@@ -36,6 +37,12 @@ enum Direction {
     Bottom,
     Right,
     Top,
+}
+
+enum TileStatus {
+    Must,
+    Allowed,
+    Disallowed,
 }
 
 impl Tile {
@@ -89,6 +96,117 @@ impl Tile {
         } else {
             *self = new;
             true
+        }
+    }
+    fn list_options(
+        left: Option<Self>,
+        bot: Option<Self>,
+        right: Option<Self>,
+        top: Option<Self>,
+    ) -> Vec<Self> {
+        todo!()
+    }
+
+    fn allowed(
+        &self,
+        left: Option<bool>,
+        bot: Option<bool>,
+        right: Option<bool>,
+        top: Option<bool>,
+    ) -> TileStatus {
+        match self {
+            Tile::Obstruction => TileStatus::Disallowed, // We never make new obstructions,
+            Tile::Damaged => TileStatus::Disallowed,
+            Tile::Vertical => match [left, bot, right, top] {
+                [
+                    Some(false) | None,
+                    Some(true),
+                    Some(false) | None,
+                    Some(true),
+                ] => TileStatus::Must,
+                [
+                    Some(false) | None,
+                    Some(true) | None,
+                    Some(false) | None,
+                    Some(true) | None,
+                ] => TileStatus::Allowed,
+                [_, _, _, _] => TileStatus::Disallowed,
+            },
+            Tile::Horizontal => match [left, bot, right, top] {
+                [
+                    Some(true),
+                    Some(false) | None,
+                    Some(true),
+                    Some(false) | None,
+                ] => TileStatus::Must,
+                [
+                    Some(true) | None,
+                    Some(false) | None,
+                    Some(true) | None,
+                    Some(false) | None,
+                ] => TileStatus::Allowed,
+                [_, _, _, _] => TileStatus::Disallowed,
+            },
+            Tile::BendF => match [left, bot, right, top] {
+                [
+                    Some(false) | None,
+                    Some(true),
+                    Some(true),
+                    Some(false) | None,
+                ] => TileStatus::Must,
+                [
+                    Some(false) | None,
+                    Some(true) | None,
+                    Some(true) | None,
+                    Some(false) | None,
+                ] => TileStatus::Allowed,
+                [_, _, _, _] => TileStatus::Disallowed,
+            },
+            Tile::Bend7 => match [left, bot, right, top] {
+                [
+                    Some(true),
+                    Some(true),
+                    Some(false) | None,
+                    Some(false) | None,
+                ] => TileStatus::Must,
+                [
+                    Some(true) | None,
+                    Some(true) | None,
+                    Some(false) | None,
+                    Some(false) | None,
+                ] => TileStatus::Allowed,
+                [_, _, _, _] => TileStatus::Disallowed,
+            },
+            Tile::BendL => match [left, bot, right, top] {
+                [
+                    Some(false) | None,
+                    Some(false) | None,
+                    Some(true),
+                    Some(true),
+                ] => TileStatus::Must,
+                [
+                    Some(false) | None,
+                    Some(false) | None,
+                    Some(true) | None,
+                    Some(true) | None,
+                ] => TileStatus::Must,
+                [_, _, _, _] => TileStatus::Disallowed,
+            },
+            Tile::BendJ => match [left, bot, right, top] {
+                [
+                    Some(true),
+                    Some(false) | None,
+                    Some(false) | None,
+                    Some(true),
+                ] => TileStatus::Must,
+                [
+                    Some(true) | None,
+                    Some(false) | None,
+                    Some(false) | None,
+                    Some(true) | None,
+                ] => TileStatus::Allowed,
+                [_, _, _, _] => TileStatus::Disallowed,
+            },
         }
     }
     /// Returns whether self connects to direction

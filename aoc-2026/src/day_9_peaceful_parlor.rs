@@ -1,8 +1,122 @@
 #![cfg(test)]
 use crate::utils::get_input_string;
 use ndarray::Array2;
-use std::fmt::Debug;
+use std::{collections::HashSet, fmt::Debug};
 use strum::{EnumIter, IntoEnumIterator};
+
+struct Snake {
+    decisions: Vec<Decision>,
+}
+impl Snake {
+    fn new(board: Array2<Tile>) -> Self {
+        let mut history = HashSet::new();
+        history.insert([0, 0]);
+        board
+            .indexed_iter()
+            .map(|((r, c), x)| {
+                if matches!(x, Tile::Obstruction) {
+                    history.insert([r, c]);
+                }
+            })
+            .count();
+        Self {
+            decisions: vec![Decision {
+                board,
+                history,
+                other_options: Vec::new(),
+                location: [0, 0],
+                last_move: Direction::Bottom,
+            }],
+        }
+    }
+
+    fn next(&mut self) -> bool {
+        let mut old = self.decisions.pop().unwrap();
+        let old_tile = &old.board[old.location];
+        let next_move = old_tile.next(&old.last_move);
+        let new_location = next_move.next_location(old.location);
+        let inverted_move = next_move.invert();
+
+        let cur_tile = &old.board[new_location];
+        let mut options = if matches!(cur_tile, Tile::Damaged) {
+            let r = new_location[0];
+            let c = new_location[1];
+            let top = if let Some(above_index) = r.checked_sub(1) {
+                old.board.get([above_index, c]).cloned()
+            } else {
+                None
+            };
+            let bot = old.board.get([r + 1, c]).cloned();
+            let left = if let Some(left_index) = c.checked_sub(1) {
+                old.board.get([r, left_index]).cloned()
+            } else {
+                None
+            };
+            let right = old.board.get([r, c + 1]).cloned();
+            Tile::list_options(left, bot, right, top)
+        } else {
+            vec![cur_tile.clone()]
+        };
+
+        // println!("decision backlog {}", self.decisions.len());
+        // println!("trying a descision on location {new_location:?} with options {options:?}");
+        let (mut cur, option) = if options.is_empty()
+            || !(old.history.insert(new_location) || old.board.len() == old.history.len())
+        {
+            let mut decision = self.decisions.pop().unwrap();
+            while decision.other_options.is_empty() {
+                decision = self.decisions.pop().unwrap();
+            }
+            let option = decision.other_options.pop().unwrap();
+
+            let new_decision = Decision {
+                board: decision.board.clone(),
+                history: decision.history.clone(),
+                other_options: Vec::new(),
+                location: decision.location,
+                last_move: decision.last_move.clone(),
+            };
+            self.decisions.push(decision);
+
+            (new_decision, option)
+        } else if old.board.len() == old.history.len() {
+            self.decisions.push(old);
+            return true;
+        } else if options.len() != 1 {
+            let new_decision = Decision {
+                board: old.board.clone(),
+                history: old.history.clone(),
+                other_options: Vec::new(),
+                location: new_location,
+                last_move: inverted_move.clone(),
+            };
+            let new_option = options.pop().unwrap();
+            old.location = new_location;
+            old.other_options = options;
+            old.last_move = inverted_move;
+
+            self.decisions.push(old);
+            (new_decision, new_option)
+        } else {
+            old.location = new_location;
+            old.last_move = inverted_move;
+            (old, options.pop().unwrap())
+        };
+        cur.board[cur.location] = option;
+        self.decisions.push(cur);
+
+        false
+    }
+}
+
+#[derive(Clone)]
+struct Decision {
+    pub board: Array2<Tile>,
+    pub history: HashSet<[usize; 2]>,
+    pub other_options: Vec<Tile>,
+    pub location: [usize; 2],
+    pub last_move: Direction,
+}
 
 #[derive(PartialEq, Clone, EnumIter)]
 enum Tile {
@@ -32,11 +146,32 @@ impl Debug for Tile {
     }
 }
 
+#[derive(Debug, Clone)]
 enum Direction {
     Left,
     Bottom,
     Right,
     Top,
+}
+
+impl Direction {
+    fn next_location(&self, mut location: [usize; 2]) -> [usize; 2] {
+        match &self {
+            Self::Left => location[1] -= 1,
+            Self::Bottom => location[0] += 1,
+            Self::Right => location[1] += 1,
+            Self::Top => location[0] -= 1,
+        }
+        location
+    }
+    fn invert(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Bottom => Self::Top,
+            Self::Right => Self::Left,
+            Self::Top => Self::Bottom,
+        }
+    }
 }
 
 enum TileStatus {
@@ -57,6 +192,24 @@ impl Tile {
             'L' => Self::BendL,
             'J' => Self::BendJ,
             thing => panic!("Unrecognized character {thing}"),
+        }
+    }
+    /// Transforms the incomming direction on a tile to a new location.
+    fn next(&self, incomming: &Direction) -> Direction {
+        match (self, incomming) {
+            (Self::Horizontal, Direction::Left) => Direction::Right,
+            (Self::Horizontal, Direction::Right) => Direction::Left,
+            (Self::Vertical, Direction::Top) => Direction::Bottom,
+            (Self::Vertical, Direction::Bottom) => Direction::Top,
+            (Self::BendF, Direction::Right) => Direction::Bottom,
+            (Self::BendF, Direction::Bottom) => Direction::Right,
+            (Self::Bend7, Direction::Left) => Direction::Bottom,
+            (Self::Bend7, Direction::Bottom) => Direction::Left,
+            (Self::BendL, Direction::Top) => Direction::Right,
+            (Self::BendL, Direction::Right) => Direction::Top,
+            (Self::BendJ, Direction::Left) => Direction::Top,
+            (Self::BendJ, Direction::Top) => Direction::Left,
+            (tile, direction) => panic!("Tile {:?} with invalid entry {:?}", tile, direction),
         }
     }
     fn update(
@@ -305,6 +458,18 @@ L..7..
     println!("{mainboard:?}");
     let score = score_mainboard(&mainboard);
     assert_eq!(score, 290521);
+
+    let mut snake = Snake::new(mainboard);
+    while !snake.next() {
+        let decision = snake.decisions.last().unwrap();
+        let location = &decision.location;
+        let board = &decision.board;
+        println!("at location {location:?}\n{board:?}");
+    }
+    let decision = snake.decisions.last().unwrap();
+    let board = &decision.board;
+    let score = score_mainboard(board);
+    assert_eq!(score, 662985)
 }
 
 #[test]
@@ -333,6 +498,12 @@ L...#...-.
     finish_mainboard(&mut mainboard);
     let score = score_mainboard(&mainboard);
     assert_eq!(score, 1853455);
+    let mut snake = Snake::new(mainboard);
+    while !snake.next() {}
+    let decision = snake.decisions.last().unwrap();
+    let board = &decision.board;
+    let score = score_mainboard(board);
+    assert_eq!(score, 2663193)
 }
 
 #[test]
@@ -342,4 +513,10 @@ fn task() {
     finish_mainboard(&mut mainboard);
     let score = score_mainboard(&mainboard);
     assert_eq!(score, 8055225925);
+    let mut snake = Snake::new(mainboard);
+    while !snake.next() {}
+    let decision = snake.decisions.last().unwrap();
+    let board = &decision.board;
+    let score = score_mainboard(board);
+    assert_eq!(score, 0)
 }

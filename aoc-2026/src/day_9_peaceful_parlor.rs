@@ -69,34 +69,14 @@ impl Tile {
         if !matches!(self, Self::Damaged) {
             return false;
         }
-        let left = left.map_or(Some(false), |x| x.connects(&Direction::Right));
-        let bot = bot.map_or(Some(false), |x| x.connects(&Direction::Top));
-        let right = right.map_or(Some(false), |x| x.connects(&Direction::Left));
-        let top = top.map_or(Some(false), |x| x.connects(&Direction::Bottom));
-        let new = match (left, bot, right, top) {
-            (Some(false), Some(false), Some(false), Some(false)) => {
-                panic!("created a complete obstruction")
-            }
-            (Some(false), Some(true) | None, Some(false), Some(true) | None) => Tile::Vertical,
-            (Some(false) | None, Some(true), Some(false) | None, Some(true)) => Tile::Vertical,
-            (Some(true) | None, Some(false), Some(true) | None, Some(false)) => Tile::Horizontal,
-            (Some(true), Some(false) | None, Some(true), Some(false) | None) => Tile::Horizontal,
-            (Some(false), Some(true) | None, Some(true) | None, Some(false)) => Tile::BendF,
-            (Some(false) | None, Some(true), Some(true), Some(false) | None) => Tile::BendF,
-            (Some(true) | None, Some(true) | None, Some(false), Some(false)) => Tile::Bend7,
-            (Some(true), Some(true), Some(false) | None, Some(false) | None) => Tile::Bend7,
-            (Some(false), Some(false), Some(true) | None, Some(true) | None) => Tile::BendL,
-            (Some(false) | None, Some(false) | None, Some(true), Some(true)) => Tile::BendL,
-            (Some(true) | None, Some(false), Some(false), Some(true) | None) => Tile::BendJ,
-            (Some(true), Some(false) | None, Some(false) | None, Some(true)) => Tile::BendJ,
-            (_, _, _, _) => return false,
-        };
-        if new == *self {
-            false
+        let mut options = Self::list_options(left, bot, right, top);
+        let new = if options.len() == 1 {
+            options.remove(0)
         } else {
-            *self = new;
-            true
-        }
+            return false;
+        };
+        *self = new;
+        true
     }
     fn list_options(
         left: Option<Self>,
@@ -104,7 +84,20 @@ impl Tile {
         right: Option<Self>,
         top: Option<Self>,
     ) -> Vec<Self> {
-        todo!()
+        let left = left.map_or(Some(false), |x| x.connects(&Direction::Right));
+        let bot = bot.map_or(Some(false), |x| x.connects(&Direction::Top));
+        let right = right.map_or(Some(false), |x| x.connects(&Direction::Left));
+        let top = top.map_or(Some(false), |x| x.connects(&Direction::Bottom));
+        let mut options = Vec::new();
+        for tile in Self::iter() {
+            match tile.allowed(left, bot, right, top) {
+                TileStatus::Must => return vec![tile],
+                TileStatus::Allowed => options.push(tile),
+                TileStatus::Disallowed => continue,
+            }
+        }
+
+        options
     }
 
     fn allowed(
@@ -189,7 +182,7 @@ impl Tile {
                     Some(false) | None,
                     Some(true) | None,
                     Some(true) | None,
-                ] => TileStatus::Must,
+                ] => TileStatus::Allowed,
                 [_, _, _, _] => TileStatus::Disallowed,
             },
             Tile::BendJ => match [left, bot, right, top] {

@@ -2,7 +2,7 @@
 use crate::utils::get_input_string;
 use ndarray::Array2;
 use std::{collections::HashSet, fmt::Debug};
-use strum::{EnumIter, IntoEnumIterator};
+use strum::EnumIter;
 
 struct Snake {
     decisions: Vec<Decision>,
@@ -64,8 +64,11 @@ impl Snake {
             || !(old.history.insert(new_location) || old.board.len() == old.history.len())
         {
             let mut decision = self.decisions.pop().unwrap();
-            while decision.other_options.is_empty() {
+            let mut result = finish_mainboard(&mut decision.board.clone());
+
+            while decision.other_options.is_empty() || result.is_err() {
                 decision = self.decisions.pop().unwrap();
+                result = finish_mainboard(&mut decision.board.clone());
             }
             let option = decision.other_options.pop().unwrap();
 
@@ -218,18 +221,20 @@ impl Tile {
         bot: Option<Self>,
         right: Option<Self>,
         top: Option<Self>,
-    ) -> bool {
+    ) -> Result<bool, ()> {
         if !matches!(self, Self::Damaged) {
-            return false;
+            return Ok(false);
         }
         let mut options = Self::list_options(left, bot, right, top);
-        let new = if options.len() == 1 {
-            options.remove(0)
+        if options.len() == 1 {
+            let new = options.remove(0);
+            *self = new;
+            Ok(true)
+        } else if options.is_empty() {
+            Err(())
         } else {
-            return false;
-        };
-        *self = new;
-        true
+            Ok(false)
+        }
     }
     fn list_options(
         left: Option<Self>,
@@ -409,7 +414,7 @@ fn read_mainboard(input: &str) -> Array2<Tile> {
     output
 }
 
-fn finish_mainboard(mainboard: &mut Array2<Tile>) {
+fn finish_mainboard(mainboard: &mut Array2<Tile>) -> Result<(), ()> {
     let mut updates = true;
     while updates {
         updates = false;
@@ -430,10 +435,11 @@ fn finish_mainboard(mainboard: &mut Array2<Tile>) {
                 updates |= mainboard
                     .get_mut([r, c])
                     .map(|x| x.update(left, bot, right, top))
-                    .unwrap();
+                    .unwrap()?;
             }
         }
     }
+    Ok(())
 }
 
 fn score_mainboard(mainboard: &Array2<Tile>) -> usize {
@@ -474,7 +480,7 @@ L..7..
     let board = &decision.board;
     let score = score_mainboard(board);
     assert_eq!(score, 662985);
-    panic!("intentional failure")
+    // panic!("intentional failure")
 }
 
 #[test]
@@ -513,7 +519,7 @@ L...#...-.
     let board = &decision.board;
     let score = score_mainboard(board);
     assert_eq!(score, 2663193);
-    panic!("intentional failure")
+    // panic!("intentional failure")
 }
 
 #[test]

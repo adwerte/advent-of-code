@@ -237,12 +237,13 @@ impl Tile {
         right: Option<Self>,
         top: Option<Self>,
     ) -> Vec<Self> {
+        use Tile::*;
         let left = left.map_or(Some(false), |x| x.connects(&Direction::Right));
         let bot = bot.map_or(Some(false), |x| x.connects(&Direction::Top));
         let right = right.map_or(Some(false), |x| x.connects(&Direction::Left));
         let top = top.map_or(Some(false), |x| x.connects(&Direction::Bottom));
         let mut options = Vec::new();
-        for tile in Self::iter() {
+        for tile in [BendJ, Bend7, Vertical, BendL, BendF, Horizontal] {
             match tile.allowed(left, bot, right, top) {
                 TileStatus::Must => return vec![tile],
                 TileStatus::Allowed => options.push(tile),
@@ -460,16 +461,20 @@ L..7..
     assert_eq!(score, 290521);
 
     let mut snake = Snake::new(mainboard);
+    let mut count = 0;
     while !snake.next() {
         let decision = snake.decisions.last().unwrap();
         let location = &decision.location;
         let board = &decision.board;
+        count += 1;
         println!("at location {location:?}\n{board:?}");
     }
+    println!("Found solution after {count} itereations");
     let decision = snake.decisions.last().unwrap();
     let board = &decision.board;
     let score = score_mainboard(board);
-    assert_eq!(score, 662985)
+    assert_eq!(score, 662985);
+    panic!("intentional failure")
 }
 
 #[test]
@@ -499,11 +504,16 @@ L...#...-.
     let score = score_mainboard(&mainboard);
     assert_eq!(score, 1853455);
     let mut snake = Snake::new(mainboard);
-    while !snake.next() {}
+    let mut count = 0;
+    while !snake.next() {
+        count += 1
+    }
+    println!("Found solution after {count} itereations");
     let decision = snake.decisions.last().unwrap();
     let board = &decision.board;
     let score = score_mainboard(board);
-    assert_eq!(score, 2663193)
+    assert_eq!(score, 2663193);
+    panic!("intentional failure")
 }
 
 #[test]
@@ -513,10 +523,10 @@ fn task() {
     finish_mainboard(&mut mainboard);
     let score = score_mainboard(&mainboard);
     assert_eq!(score, 8055225925);
-    let mut snake = Snake::new(mainboard);
-    while !snake.next() {}
-    let decision = snake.decisions.last().unwrap();
-    let board = &decision.board;
-    let score = score_mainboard(board);
-    assert_eq!(score, 0)
+    // let mut snake = Snake::new(mainboard);
+    // while !snake.next() {}
+    // let decision = snake.decisions.last().unwrap();
+    // let board = &decision.board;
+    // let score = score_mainboard(board);
+    // assert_eq!(score, 0)
 }

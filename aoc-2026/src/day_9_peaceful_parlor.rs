@@ -58,17 +58,26 @@ impl Snake {
             vec![cur_tile.clone()]
         };
 
+        let _: Vec<Tile> = options
+            .extract_if(.., |x| {
+                let mut temp_board = old.board.clone();
+                temp_board[new_location] = x.clone();
+                finish_mainboard(&mut temp_board).is_err()
+            })
+            .collect();
         // println!("decision backlog {}", self.decisions.len());
-        // println!("trying a descision on location {new_location:?} with options {options:?}");
+        // println!(
+        //     "trying a descision on location {new_location:?} with options {options:?}, removed {test:?}"
+        // );
         let (mut cur, option) = if options.is_empty()
             || !(old.history.insert(new_location) || old.board.len() == old.history.len())
         {
             let mut decision = self.decisions.pop().unwrap();
-            let mut result = finish_mainboard(&mut decision.board.clone());
+            // let mut result = finish_mainboard(&mut decision.board.clone());
 
-            while decision.other_options.is_empty() || result.is_err() {
+            while decision.other_options.is_empty() {
                 decision = self.decisions.pop().unwrap();
-                result = finish_mainboard(&mut decision.board.clone());
+                // result = finish_mainboard(&mut decision.board.clone());
             }
             let option = decision.other_options.pop().unwrap();
 
@@ -85,7 +94,7 @@ impl Snake {
         } else if old.board.len() == old.history.len() {
             self.decisions.push(old);
             return true;
-        } else if options.len() != 1 {
+        } else if options.len() > 1 {
             let new_decision = Decision {
                 board: old.board.clone(),
                 history: old.history.clone(),
@@ -480,7 +489,7 @@ L..7..
     let board = &decision.board;
     let score = score_mainboard(board);
     assert_eq!(score, 662985);
-    // panic!("intentional failure")
+    panic!("intentional failure")
 }
 
 #[test]
@@ -519,7 +528,7 @@ L...#...-.
     let board = &decision.board;
     let score = score_mainboard(board);
     assert_eq!(score, 2663193);
-    // panic!("intentional failure")
+    panic!("intentional failure")
 }
 
 #[test]
